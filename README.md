@@ -1,5 +1,7 @@
 # Shifaa Medical Center — Appointment Booking
 
+[![CI/CD](https://github.com/anassyd/clinic-booking/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anassyd/clinic-booking/actions/workflows/ci.yml)
+
 Bilingual (Arabic RTL / English) booking system for a 5-specialty, 10-doctor clinic in Saudi Arabia, built from the project SRS.
 Riyadh time (UTC+3), prices in SAR, Saudi mobiles (`05XXXXXXXX`), optional National ID / Iqama, Gregorian + Hijri (Umm al-Qura) dates, Modern Standard Arabic copy.
 
