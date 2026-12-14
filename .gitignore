@@ -4,3 +4,6 @@ dist
 
 # start.bat marker: the demo DB was seeded on this machine
 backend/database/.seeded
+
+# Docker stack secrets (see .env.docker.example)
+/.env

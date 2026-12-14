@@ -7,6 +7,9 @@ The owner writes in Egyptian Arabic; answer in the same. UI copy is Arabic MSA (
 
 - `start.bat` (Windows) / `./start.sh` — installs deps, seeds a SQLite demo DB once (`backend/database/.seeded` marker),
   starts API (127.0.0.1:8000), queue worker, scheduler and Vite (http://localhost:5173, proxies `/api`).
+- Docker: `compose.yml` (web nginx + app php-fpm + queue + scheduler + MySQL), env from `.env.docker.example`.
+  CI/CD in `.github/workflows/ci.yml` (tests, Pint, MySQL migrate+seed, build, GHCR images, SSH deploy when
+  `DEPLOY_ENABLED=true`). Docker isn't installed on the dev machine: images are only built in CI.
 - Reset demo data: `cd backend && php artisan migrate:fresh --seed`.
 - Demo logins (password `password`): admin@ / staff@ / doctor@ / patient@demo.test (doctor2–10@demo.test too).
 - Mail and WhatsApp use log drivers → links and messages land in `backend/storage/logs/laravel.log`.

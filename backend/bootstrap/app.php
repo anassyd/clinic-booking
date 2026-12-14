@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'locale' => SetLocale::class,
         ]);
+
+        // Behind the Docker nginx + a TLS proxy: honour X-Forwarded-Proto/For (set TRUSTED_PROXIES=*)
+        $middleware->trustProxies(at: env('TRUSTED_PROXIES'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Rule violations are expected 422s for the client, not server faults

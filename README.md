@@ -65,6 +65,27 @@ How the client talks to the API:
 - Online bookings redirect to the gateway's hosted page, which returns to `/my?payment=<id>`;
   the page reports the status the server recorded (the webhook decides, not the redirect).
 
+## Docker
+
+`compose.yml` runs the whole system: `web` (nginx serving the React build, `/api` and `/up` → php-fpm),
+`app` (php-fpm; runs migrations on start), `queue`, `scheduler` and MySQL 8.4. Logs go to `docker compose logs`.
+
+```bash
+cp .env.docker.example .env        # set APP_KEY, APP_URL, DB passwords (SEED_DEMO=true for a demo server)
+docker compose up -d --build       # http://localhost:8080
+```
+
+Put a TLS proxy (Caddy, nginx, Cloudflare) in front of port 8080 and set `APP_URL` to the public https URL.
+
+## CI/CD (GitHub Actions, `.github/workflows/ci.yml`)
+
+- Every push / PR: backend tests + Pint, migrations and seed on MySQL, frontend typecheck + build, Docker image build.
+- `main` and `v*` tags push `ghcr.io/anassyd/clinic-booking-api` and `-web` (tags `latest`, commit sha, version).
+- Deploy (off by default): clone the repo on the server, create `.env`, `docker login ghcr.io` (the packages are private),
+  then in GitHub set the variable `DEPLOY_ENABLED=true` and the secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`
+  (optional `DEPLOY_PATH`, default `~/clinic-booking`, and `DEPLOY_PORT`). Each `main` build then runs
+  `git pull && docker compose pull && docker compose up -d` over SSH. The `production` environment can require approval.
+
 ## Stack
 
 | Concern | Library | Why |

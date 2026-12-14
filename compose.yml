@@ -1,0 +1,119 @@
+# Production-style stack: nginx (React build + proxy) → php-fpm, MySQL, queue worker, scheduler.
+#   cp .env.docker.example .env   # then fill APP_KEY, passwords, URLs
+#   docker compose up -d --build  # or `docker compose pull && docker compose up -d` with CI-built images
+# The site listens on http://localhost:${WEB_PORT:-8080}; put a TLS proxy (Caddy / nginx / Cloudflare) in front.
+
+x-backend: &backend
+  image: ${IMAGE_PREFIX:-ghcr.io/anassyd/clinic-booking}-api:${IMAGE_TAG:-latest}
+  build: ./backend
+  restart: unless-stopped
+  environment: &backend-env
+    APP_NAME: ${APP_NAME:-Shifaa Medical Center}
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+    APP_URL: ${APP_URL:?set APP_URL in .env}
+    FRONTEND_URL: ${APP_URL}
+    APP_LOCALE: ar
+    APP_FALLBACK_LOCALE: en
+    APP_TIMEZONE: Asia/Riyadh
+    TRUSTED_PROXIES: "*"
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DB_CONNECTION: mysql
+    DB_HOST: db
+    DB_PORT: 3306
+    DB_DATABASE: ${DB_DATABASE:-clinic}
+    DB_USERNAME: ${DB_USERNAME:-clinic}
+    DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_HOST: ${MAIL_HOST:-}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+    MAIL_FROM_NAME: ${APP_NAME:-Shifaa Medical Center}
+    PAYMENT_DRIVER: ${PAYMENT_DRIVER:-fake}
+    MOYASAR_SECRET_KEY: ${MOYASAR_SECRET_KEY:-}
+    MOYASAR_PUBLISHABLE_KEY: ${MOYASAR_PUBLISHABLE_KEY:-}
+    MOYASAR_WEBHOOK_SECRET: ${MOYASAR_WEBHOOK_SECRET:-}
+    WHATSAPP_DRIVER: ${WHATSAPP_DRIVER:-log}
+    WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+    WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+    WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  volumes:
+    - storage:/var/www/html/storage
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-clinic}
+      MYSQL_USER: ${DB_USERNAME:-clinic}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      TZ: Asia/Riyadh
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  app:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CONTAINER_ROLE: app
+      # true = load the demo doctors/accounts once (password "password") — never on the real clinic
+      SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  queue:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CONTAINER_ROLE: queue
+    command: ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--max-time=3600"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  scheduler:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      CONTAINER_ROLE: scheduler
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/anassyd/clinic-booking}-web:${IMAGE_TAG:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  mysql:
+  storage:
